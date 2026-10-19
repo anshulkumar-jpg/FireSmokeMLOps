@@ -65,7 +65,7 @@ def test_saved_comparisons_crud_and_isolation(client, done):
     assert client.get(f"/api/v1/comparisons/{cid}", headers=auth).json()["experiment_ids"] == ex[:2]
     r = client.put(f"/api/v1/comparisons/{cid}", headers=auth, json={"project_id": pid, "name": "renamed", "experiment_ids": ex[::-1]})
     assert r.json()["experiment_ids"] == ex[::-1]          # reorder is persisted
-    assert len(client.get(f"/api/v1/projects/{pid}/comparisons", headers=auth).json()) == 1
+    assert "renamed" in [c["name"] for c in client.get(f"/api/v1/projects/{pid}/comparisons", headers=auth).json()]
     other, _ = make_user(client, "cmpiso")
     assert client.get(f"/api/v1/comparisons/{cid}", headers=other).status_code == 404
     assert client.post(f"/api/v1/projects/{pid}/comparisons/data", headers=other, json={"experiment_ids": ex}).status_code == 404

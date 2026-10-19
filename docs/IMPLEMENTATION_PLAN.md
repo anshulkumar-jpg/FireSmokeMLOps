@@ -51,3 +51,30 @@ React SPA ──► FastAPI (auth, RBAC, validation, audit) ──► MongoDB (m
 Key rules: string-UUID `_id`; `project_id` on every project-owned doc; numeric metrics with
 `(run_id, metric_key, class_id, iou, conf, aggregation)` unique; completed runs immutable (finalize is a guarded
 conditional update); big blobs (curves, predictions, plots) in object storage only.
+
+## Status (all tasks complete)
+
+| # | Task | Status | Evidence |
+| - | ---- | ------ | -------- |
+| 1 | Scaffold | done | repo layout, configs, scripts |
+| 2 | Core backend | done | `tests/integration/test_auth.py` |
+| 3 | Projects | done | `test_projects.py` |
+| 4 | Model registry | done | `test_models.py` (scan, immutability, malicious pickle) |
+| 5 | Dataset registry | done | `test_datasets.py`, `tests/unit/test_dataset_validator.py` |
+| 6 | Queue + worker | done | `test_worker_reliability.py`, `test_queue_and_retention.py` |
+| 7 | Evaluator | done | `tests/unit/test_metrics.py`, real YOLO sample runs in integration tests |
+| 8 | Evaluation API | done | `test_evaluation_flow.py` |
+| 9 | Comparison & analytics | done | `test_comparisons.py` |
+| 10 | Reports & automation | done | `test_reports.py`, `test_automation.py` |
+| 11 | Frontend | done | `npm run build`, manually exercised in the browser pane (all routes, drag-and-drop, launch, run detail) |
+| 12 | Tests | done | `python -m pytest tests` — unit, integration, security, end-to-end |
+| 13 | Packaging | done (compose untested) | `docker/Dockerfile`, `docker-compose.yml`, README |
+
+### Known gaps / deliberate scope decisions
+
+* Docker Compose files were written but not run (no Docker daemon in the dev environment).
+* Child-process isolation is not a hardened sandbox (see README security notes); use the Docker worker for untrusted uploads.
+* Notifications are in-app only (no e-mail/webhook, to avoid SSRF surface).
+* Evaluation backend is Ultralytics detection only; `evaluator/adapters/` is the extension point for other frameworks.
+* "Confidence sweep" is delivered as the stored P/R/F1-vs-confidence curves (and fixed vs best-F1 operating points), not as extra re-runs.
+* Sample datasets are synthetic pseudo-labelled data for platform testing only.

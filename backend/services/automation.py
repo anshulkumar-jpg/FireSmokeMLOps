@@ -221,8 +221,53 @@ def next_run_time(sch, after=None):
     return None
 
 
+def purge_expired(db, now_=None) -> int:
+    """Retention: delete stored artifact FILES of runs older than the project's retention_days.
+
+    Structured metrics, configs and checksums are kept (history stays auditable); only bulky files go.
+    """
+    from .. import storage
+    now_ = now_ or now()
+    purged = 0
+    for p in db.projects.find({}):
+        cfg = db.project_configs.find_one({"project_id": p["_id"], "version": p["config_version"]})
+        days = (cfg or {}).get("retention_days")
+        if not days:
+            continue
+        cutoff = now_ - timedelta(days=int(days))
+        for run in db.evaluation_runs.find({"project_id": p["_id"], "status": {"$in": list(rs.TERMINAL)},
+                                            "finished_at": {"$lt": cutoff}, "artifacts_purged": {"$ne": True}}):
+            for a in db.run_artifacts.find({"run_id": run["_id"]}):
+                try:
+                    storage.delete(a["storage_key"])
+                except storage.StorageError:
+                    pass
+            db.run_artifacts.update_many({"run_id": run["_id"]}, {"$set": {"purged": True}})
+            db.evaluation_runs.update_one({"_id": run["_id"]}, {"$set": {"artifacts_purged": True}})
+            rs.event(db, run["_id"], "info", f"artifacts purged by retention policy ({days} days)", {}, p["_id"])
+            purged += 1
+    return purged
+
+
+def _retention_due(db) -> bool:
+    """At most one worker per hour runs the purge (atomic gate)."""
+    cutoff = now() - timedelta(hours=1)
+    if db.counters.find_one_and_update({"_id": "retention-gate", "last": {"$lt": cutoff}}, {"$set": {"last": now()}}):
+        return True
+    try:
+        db.counters.insert_one({"_id": "retention-gate", "last": now()})
+        return True
+    except DuplicateKeyError:
+        return False
+
+
 def tick(db):
     """Called periodically by workers; due schedules fire exactly once thanks to idempotency keys."""
+    if _retention_due(db):
+        try:
+            purge_expired(db)
+        except Exception:  # noqa: BLE001
+            log.exception("retention purge failed")
     for sch in db.schedules.find({"enabled": True, "kind": {"$in": ["interval", "nightly"]}, "next_run_at": {"$lte": now()}}):
         claimed = db.schedules.find_one_and_update(
             {"_id": sch["_id"], "next_run_at": sch["next_run_at"]},
