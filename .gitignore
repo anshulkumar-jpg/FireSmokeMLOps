@@ -13,3 +13,4 @@ frontend/dist/
 .env
 *.log
 .claude/
+.runtime_test.log
