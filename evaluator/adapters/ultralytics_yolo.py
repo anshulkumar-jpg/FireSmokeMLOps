@@ -43,9 +43,16 @@ class Progress:
         if total is not None:
             self.state["total"] = total
         self.state["ts"] = time.time()
+        # Progress is best-effort telemetry and must never fail an evaluation. On Windows os.replace can raise
+        # PermissionError while the supervising worker has the file open for reading, so retry briefly and then skip.
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.state))
-        os.replace(tmp, self.path)
+        for attempt in range(5):
+            try:
+                tmp.write_text(json.dumps(self.state))
+                os.replace(tmp, self.path)
+                return
+            except OSError:
+                time.sleep(0.02 * (attempt + 1))
 
     def check_cancel(self):
         if self.cancel_file.exists():
