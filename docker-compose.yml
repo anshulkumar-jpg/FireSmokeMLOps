@@ -1,0 +1,38 @@
+# AutoMLOps single-server deployment.  docker compose up --build
+# Secrets: copy .env.example to .env and set AUTOMLOPS_SECRET (>= 32 random chars) and MONGO_PASSWORD.
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["mongod", "--bind_ip_all", "--auth"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: automlops
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?set MONGO_PASSWORD in .env}
+    volumes: ["mongo-data:/data/db"]
+    networks: [backend]            # not published to the host
+
+  api:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    restart: unless-stopped
+    environment: &env
+      AUTOMLOPS_MONGO_URI: mongodb://automlops:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      AUTOMLOPS_SECRET: ${AUTOMLOPS_SECRET:?set AUTOMLOPS_SECRET in .env}
+      AUTOMLOPS_ALLOW_REGISTER: ${AUTOMLOPS_ALLOW_REGISTER:-true}
+    volumes: ["storage:/storage", "app-data:/data", "./models:/models:ro"]
+    ports: ["8000:8000"]
+    depends_on: [mongo]
+    networks: [backend, default]
+
+  worker:
+    build: { context: ., dockerfile: docker/Dockerfile, args: { BASE: "${WORKER_BASE:-python:3.12-slim}" } }
+    restart: unless-stopped
+    command: ["python", "-m", "worker.worker"]
+    environment: *env
+    volumes: ["storage:/storage", "app-data:/data", "./models:/models:ro"]
+    depends_on: [mongo]
+    networks: [backend]            # the worker needs only MongoDB + the shared volumes
+    # GPU: uncomment (needs NVIDIA container toolkit) and set WORKER_BASE to a CUDA PyTorch image
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+
+volumes: { mongo-data: {}, storage: {}, app-data: {} }
+networks: { backend: { internal: false } }

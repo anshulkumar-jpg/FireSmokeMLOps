@@ -14,3 +14,4 @@ frontend/dist/
 *.log
 .claude/
 .runtime_test.log
+.runtime_*.log
