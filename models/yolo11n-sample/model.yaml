@@ -1,0 +1,5 @@
+name: yolo11n
+version: sample
+architecture: yolo11n
+framework: ultralytics
+imgsz: 640

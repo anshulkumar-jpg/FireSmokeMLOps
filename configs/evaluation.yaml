@@ -1,0 +1,16 @@
+evaluation:
+  protocol_version: "1.0"
+  task: detect
+  image_size: 640
+  confidence_threshold: 0.001      # collection threshold used for mAP / curves
+  operating_confidence: 0.25       # fixed operating point (reported separately from best-F1)
+  nms_iou_threshold: 0.7
+  max_detections: 300
+  batch_size: 16
+  device: auto
+  confidence_sweep: true
+  save_predictions: true
+  save_plots: true
+  fail_on_class_mismatch: true
+  max_run_seconds: 3600
+  deterministic: true

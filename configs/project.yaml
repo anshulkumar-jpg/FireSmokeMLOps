@@ -1,0 +1,8 @@
+version: 1
+project:
+  name: SampleDetection
+  task: detect
+  ranking_metric: map50_95
+  # Sample project uses COCO classes (sample YOLO weights). For the real fire/smoke project use:
+  # classes: {0: fire, 1: smoke}
+  classes_from_model: true

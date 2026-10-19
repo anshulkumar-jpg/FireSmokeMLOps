@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+frontend/dist/
+/storage/
+/data/
+/.runtime/
+*.pt
+*.onnx
+!tests/**/fixtures/*.pt
+.env
+*.log
+.claude/

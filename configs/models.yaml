@@ -1,0 +1,12 @@
+version: 1
+models:
+  - name: yolov8n
+    version: sample
+    path: models/yolov8n-sample/best.pt
+    framework: ultralytics
+    enabled: true
+  - name: yolo11n
+    version: sample
+    path: models/yolo11n-sample/best.pt
+    framework: ultralytics
+    enabled: true
