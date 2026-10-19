@@ -82,3 +82,5 @@ export const fmt = (v: any, d = 3) => (v === null || v === undefined || Number.i
 export const pct = (v: any, d = 1) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(d)}%`)
 export const when = (s?: string) => (s ? new Date(s).toLocaleString() : '—')
 export const errMsg = (e: any) => (e instanceof ApiError ? (typeof e.detail === 'string' ? e.detail : e.detail?.error ? `${e.detail.error}${e.detail.problems ? ': ' + e.detail.problems.map((p: any) => p.reason).join('; ') : ''}` : e.message) : String(e?.message || e))
+
+export const uuid = () => (typeof crypto !== 'undefined' && (crypto as any).randomUUID ? crypto.randomUUID() : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2))
