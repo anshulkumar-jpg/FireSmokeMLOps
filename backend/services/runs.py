@@ -11,9 +11,12 @@ TERMINAL = ("completed", "failed", "cancelled")
 ACTIVE = ("queued", "validating", "running_inference", "calculating_metrics")
 LARGE_BATCH = 20
 
-SUMMARY_KEYS = ("map50", "map50_95", "precision", "recall", "f1", "precision_fixed", "recall_fixed", "f1_fixed",
-                "latency_total_ms", "throughput_ips", "peak_gpu_mb", "images_evaluated", "image_accuracy",
-                "cm_false_negatives", "cm_false_positives")
+SUMMARY_KEYS = ("map50", "map50_95", "map75", "precision", "recall", "f1", "precision_bestf1", "recall_bestf1", "f1_bestf1",
+                "precision_fixed", "recall_fixed", "f1_fixed", "latency_total_ms", "latency_inference_ms", "throughput_ips",
+                "peak_gpu_mb", "peak_ram_mb", "num_params", "eval_duration_s", "images_evaluated", "image_accuracy",
+                "image_precision", "image_recall", "image_f1", "image_false_positive_rate", "image_fp", "image_fn",
+                "cm_true_positives", "cm_false_negatives", "cm_false_positives", "cm_missed_objects",
+                "cm_background_false_positives", "cm_class_confusions")
 
 
 def event(db, run_id: str, level: str, message: str, data: dict | None = None, project_id: str | None = None):

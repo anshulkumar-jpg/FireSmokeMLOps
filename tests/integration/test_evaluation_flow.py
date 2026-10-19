@@ -7,27 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import ROOT, make_user
+from tests.conftest import ROOT, make_user, run_worker_until_idle
 from tests.helpers import good_files, make_zip
 
 sys.path.insert(0, str(ROOT / "scripts"))
-
-
-@pytest.fixture(scope="module")
-def sample_zips(tmp_path_factory):
-    import make_sample_datasets as msd
-    out = tmp_path_factory.mktemp("samples")
-    msd.make(out, 3, 6, 11)   # daylight, night, fog
-    return sorted(out.glob("*.zip"))
-
-
-def run_worker_until_idle(timeout=600):
-    from worker.worker import Worker
-    w = Worker(f"test-{uuid.uuid4().hex[:4]}", poll=0.2)
-    t = threading.Thread(target=w.run_forever, kwargs={"once": True}, daemon=True)
-    t.start()
-    t.join(timeout)
-    assert not t.is_alive(), "worker did not finish"
 
 
 @pytest.fixture(scope="module")

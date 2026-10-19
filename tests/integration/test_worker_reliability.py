@@ -10,14 +10,13 @@ from backend import storage
 from backend.db import get_db, now
 from backend.services import jobqueue
 from backend.services.sandbox import scrubbed_env
-from tests.conftest import ROOT, make_user
-from tests.integration.test_evaluation_flow import run_worker_until_idle, sample_zips  # noqa: F401
+from tests.conftest import ROOT, make_user, run_worker_until_idle
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
 
 @pytest.fixture(scope="module")
-def env(client, sample_zips):  # noqa: F811
+def env(client, sample_zips):
     auth, _ = make_user(client, "rel")
     pid = client.post("/api/v1/projects", json={"name": f"rel-{uuid.uuid4().hex[:5]}"}, headers=auth).json()["id"]
     client.post(f"/api/v1/projects/{pid}/models/scan", headers=auth)

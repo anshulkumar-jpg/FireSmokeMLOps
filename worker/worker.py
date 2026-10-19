@@ -255,7 +255,8 @@ class Worker:
                                                    "dataset_version_id": run["dataset_version_id"],
                                                    "evaluator": result["provenance"]["evaluator"], "created_at": now()},
                                          "$setOnInsert": {"_id": new_id()}}, upsert=True))
-            if m["metric_key"] in runs.SUMMARY_KEYS and m["aggregation"] != "class":
+            if m["metric_key"] in runs.SUMMARY_KEYS and m["aggregation"] != "class" and not (
+                    m["aggregation"] == "micro" and m["metric_key"].endswith("_fixed")):
                 summary[m["metric_key"]] = m["value"]
         if ops:
             db.run_metrics.bulk_write(ops, ordered=False)
