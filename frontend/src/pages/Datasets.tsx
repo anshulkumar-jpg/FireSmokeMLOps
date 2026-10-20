@@ -12,6 +12,8 @@ export default function Datasets() {
   const { data, reload } = usePoll(() => (projectId ? get(`/projects/${projectId}/datasets?include_archived=${showArchived}`) : Promise.resolve([])), [projectId, showArchived], 3000)
   const [uploading, setUploading] = useState<any>(false)
   const [detail, setDetail] = useState<string | null>(null)
+  const [delDs, setDelDs] = useState<any>(null)
+  const [delVer, setDelVer] = useState<any>(null)
   if (!projectId) return <NoProject />
   return (
     <>
@@ -25,17 +27,21 @@ export default function Datasets() {
       {(data || []).length === 0 && <Empty>No datasets yet. Expected ZIP layout: <span className="mono">images/test/*.jpg, labels/test/*.txt, data.yaml</span></Empty>}
       <div className="stack">
         {(data || []).map((d: any) => (
-          <Card key={d.id} title={<>{d.name} <span className="tag">{d.kind}</span> {d.archived && <Badge status="deprecated" />}</>} actions={canEdit && <button className="btn sm" onClick={() => setUploading(d.name)}>+ New version</button>}>
+          <Card key={d.id} title={<>{d.name} <span className="tag">{d.kind}</span> {d.archived && <Badge status="deprecated" />}</>} actions={canEdit && <><button className="btn sm" onClick={() => setUploading(d.name)}>+ New version</button><button className="btn sm danger" onClick={() => setDelDs(d)}>Delete dataset</button></>}>
             <div className="tbl-wrap"><table>
               <thead><tr><th>Version</th><th>Status</th><th className="num">Images</th><th className="num">Annotations</th><th className="num">Empty-label</th><th className="num">Missing labels</th><th className="num">Duplicates</th><th>SHA-256</th><th>Uploaded</th><th /></tr></thead>
               <tbody>{d.versions.map((v: any) => (
                 <tr key={v.id}><td><b>{v.version}</b></td><td><Badge status={v.status} /></td><td className="num">{v.image_count}</td><td className="num">{v.annotation_count}</td>
                   <td className="num">{v.report?.empty_label_images ?? '—'}</td><td className="num">{v.report?.missing_label_files ?? '—'}</td><td className="num">{v.report?.duplicate_images ?? '—'}</td>
-                  <td className="mono">{v.sha256.slice(0, 10)}…</td><td>{when(v.created_at)}</td><td><button className="btn sm" onClick={() => setDetail(v.id)}>Open</button></td></tr>))}</tbody>
+                  <td className="mono">{v.sha256.slice(0, 10)}…</td><td>{when(v.created_at)}</td><td className="row"><button className="btn sm" onClick={() => setDetail(v.id)}>Open</button>{canEdit && <button className="btn sm danger" onClick={() => setDelVer({ ...v, dname: d.name })}>Delete</button>}</td></tr>))}</tbody>
             </table></div>
           </Card>
         ))}
       </div>
+      {delDs && <Confirm danger text={`Delete dataset "${delDs.name}" and all ${delDs.versions.length} version(s)? This cannot be undone. (Not possible if runs used it � archive instead.)`} onNo={() => setDelDs(null)}
+        onYes={async () => { try { await del(`/datasets/${delDs.id}`); toast('Dataset deleted'); reload() } catch (e) { toast(errMsg(e), 'err') } setDelDs(null) }} />}
+      {delVer && <Confirm danger text={`Delete ${delVer.dname} ${delVer.version}? You can then upload the correct ZIP as a new version.`} onNo={() => setDelVer(null)}
+        onYes={async () => { try { await del(`/dataset-versions/${delVer.id}`); toast('Version deleted'); reload() } catch (e) { toast(errMsg(e), 'err') } setDelVer(null) }} />}
       {uploading && <UploadModal projectId={projectId} existing={typeof uploading === 'string' ? uploading : ''} datasets={data || []} onClose={() => setUploading(false)} onDone={() => { setUploading(false); reload() }} />}
       {detail && <Detail id={detail} onClose={() => { setDetail(null); reload() }} canAdmin={canAdmin} canEdit={canEdit} projectId={projectId} datasets={data || []} toast={toast} />}
     </>
@@ -114,7 +120,7 @@ function Detail({ id, onClose, canAdmin, canEdit, projectId, datasets, toast }: 
         <div className="row">
           {canEdit && <button className="btn sm" onClick={() => post(`/dataset-versions/${id}/validate`).then(() => toast('Re-validating'))}>Re-validate</button>}
           {canAdmin && <button className="btn sm" onClick={() => patch(`/dataset-versions/${id}`, { archived: !v.archived }).then(reload)}>{v.archived ? 'Restore' : 'Archive'}</button>}
-          {canAdmin && <button className="btn sm danger" onClick={() => setConfirmDel(true)}>Delete</button>}
+          {canEdit && <button className="btn sm danger" onClick={() => setConfirmDel(true)}>Delete</button>}
         </div></div>
       <div className="mono muted" style={{ margin: '6px 0' }}>sha256 {v.sha256}</div>
       <Tabs value={tab} onChange={setTab} tabs={[{ key: 'report', label: 'Validation report' }, { key: 'yaml', label: 'YAML & classes' }, { key: 'preview', label: 'Preview gallery' }, { key: 'overlap', label: 'Overlap check' }]} />

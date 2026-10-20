@@ -92,3 +92,17 @@ def test_class_override_rules(client, auth, project):
     r = client.patch(f"/api/v1/dataset-versions/{v['id']}/classes", json={"classes": {"0": "flame", "1": "smoke"}}, headers=auth)
     assert r.status_code == 200 and r.json()["class_overrides"]["0"] == "flame"
     assert client.patch(f"/api/v1/dataset-versions/{v['id']}/classes", json={"classes": {"0": "x"}}, headers=auth).status_code == 422
+
+
+def test_delete_wrong_upload_and_reupload(client, auth, project):
+    pid = project["id"]
+    ds = mk_dataset(client, auth, pid, "wrong")
+    v = up(client, auth, ds["id"], make_zip(good_files(2))).json()
+    assert client.delete(f"/api/v1/dataset-versions/{v['id']}", headers=auth).status_code == 200
+    again = up(client, auth, ds["id"], make_zip(good_files(3)), version=v["version"])   # same version name is free again
+    assert again.status_code == 201
+    assert client.delete(f"/api/v1/datasets/{ds['id']}", headers=auth).json()["versions"] == 1
+    assert client.get(f"/api/v1/projects/{pid}/datasets", headers=auth).json() == []
+    assert mk_dataset(client, auth, pid, "wrong")["name"] == "wrong"              # name reusable
+    other, _ = make_user(client, "delother")
+    assert client.delete(f"/api/v1/datasets/{ds['id']}", headers=other).status_code == 404

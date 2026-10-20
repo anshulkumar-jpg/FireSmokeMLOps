@@ -202,7 +202,7 @@ def archive_restore(version_id: str, body: dict, request: Request, user: dict = 
 
 @router.delete("/dataset-versions/{version_id}")
 def delete_version(version_id: str, request: Request, user: dict = Depends(get_current_user)):
-    v = load_owned("dataset_versions", version_id, user, "admin")
+    v = load_owned("dataset_versions", version_id, user, "ml_engineer")
     if get_db().evaluation_runs.find_one({"dataset_version_id": version_id}):
         raise HTTPException(409, "Dataset version is referenced by evaluation runs; archive it instead")
     storage.delete(v["zip_key"])
@@ -211,6 +211,24 @@ def delete_version(version_id: str, request: Request, user: dict = Depends(get_c
     get_db().dataset_versions.delete_one({"_id": version_id})
     audit(user, "dataset_version.delete", v["project_id"], version_id, {}, request)
     return {"deleted": True}
+
+
+@router.delete("/datasets/{dataset_id}")
+def delete_dataset(dataset_id: str, request: Request, user: dict = Depends(get_current_user)):
+    """Delete a dataset and all its versions (e.g. a wrong upload). Refused if any version was used by a run."""
+    ds = load_owned("datasets", dataset_id, user, "ml_engineer")
+    db = get_db()
+    vers = list(db.dataset_versions.find({"dataset_id": dataset_id}))
+    if db.evaluation_runs.find_one({"dataset_version_id": {"$in": [v["_id"] for v in vers]}}):
+        raise HTTPException(409, "Dataset has evaluation runs; archive it instead of deleting")
+    for v in vers:
+        storage.delete(v["zip_key"])
+        if v.get("manifest_key"):
+            storage.delete(v["manifest_key"])
+    db.dataset_versions.delete_many({"dataset_id": dataset_id})
+    db.datasets.delete_one({"_id": dataset_id})
+    audit(user, "dataset.delete", ds["project_id"], dataset_id, {"name": ds["name"], "versions": len(vers)}, request)
+    return {"deleted": True, "versions": len(vers)}
 
 
 @router.get("/dataset-versions/{version_id}/overlap")
