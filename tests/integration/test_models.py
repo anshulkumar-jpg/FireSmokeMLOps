@@ -78,3 +78,21 @@ def test_import_config_yaml_path_restricted(client, auth, project):
     assert bad.status_code == 422
     ok = client.post(f"/api/v1/projects/{pid}/models/import-config", json={}, headers=auth)
     assert ok.status_code == 200 and len(ok.json()["registered"]) == 2
+
+
+def test_delete_wrong_model_upload_and_reupload(client, auth, project):
+    pid = project["id"]
+    m = client.post(f"/api/v1/projects/{pid}/models", json={"name": "wrongmodel"}, headers=auth).json()
+    v = upload(client, auth, m["id"], "v1").json()
+    assert client.delete(f"/api/v1/model-versions/{v['id']}", headers=auth).status_code == 200
+    assert upload(client, auth, m["id"], "v1").status_code == 201           # same checkpoint + version are free again
+    assert client.delete(f"/api/v1/models/{m['id']}", headers=auth).json()["versions"] == 1
+    assert client.get(f"/api/v1/projects/{pid}/models", headers=auth).json() == []
+    other, _ = make_user(client, "mdelother")
+    assert client.delete(f"/api/v1/models/{m['id']}", headers=other).status_code == 404
+
+
+def test_model_with_runs_cannot_be_deleted(client, done):
+    mv = done["models"]["yolov8n"]
+    assert client.delete(f"/api/v1/model-versions/{mv['id']}", headers=done["auth"]).status_code == 409
+    assert client.delete(f"/api/v1/models/{mv['model_id']}", headers=done["auth"]).status_code == 409

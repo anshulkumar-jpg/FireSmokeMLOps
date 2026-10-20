@@ -229,6 +229,34 @@ def patch_version(version_id: str, body: VersionPatch, request: Request, user: d
     return _out(get_db().model_versions.find_one({"_id": version_id}))
 
 
+@router.delete("/model-versions/{version_id}")
+def delete_version(version_id: str, request: Request, user: dict = Depends(get_current_user)):
+    """Delete a wrong/unused upload. Versions referenced by evaluation runs cannot be deleted (disable/deprecate instead)."""
+    v = load_owned("model_versions", version_id, user, "ml_engineer")
+    db = get_db()
+    if db.evaluation_runs.find_one({"model_version_id": version_id}):
+        raise HTTPException(409, "This version has evaluation runs; disable or deprecate it instead of deleting")
+    storage.delete(v["storage_key"])
+    db.model_versions.delete_one({"_id": version_id})
+    audit(user, "model_version.delete", v["project_id"], version_id, {"name": v["name"], "version": v["version"]}, request)
+    return {"deleted": True}
+
+
+@router.delete("/models/{model_id}")
+def delete_model(model_id: str, request: Request, user: dict = Depends(get_current_user)):
+    m = load_owned("models", model_id, user, "ml_engineer")
+    db = get_db()
+    vers = list(db.model_versions.find({"model_id": model_id}))
+    if db.evaluation_runs.find_one({"model_version_id": {"$in": [v["_id"] for v in vers]}}):
+        raise HTTPException(409, "This model has evaluation runs; disable or deprecate its versions instead of deleting")
+    for v in vers:
+        storage.delete(v["storage_key"])
+    db.model_versions.delete_many({"model_id": model_id})
+    db.models.delete_one({"_id": model_id})
+    audit(user, "model.delete", m["project_id"], model_id, {"name": m["name"], "versions": len(vers)}, request)
+    return {"deleted": True, "versions": len(vers)}
+
+
 @router.get("/model-versions/{version_id}/download-url")
 def download_url(version_id: str, request: Request, user: dict = Depends(get_current_user)):
     v = load_owned("model_versions", version_id, user, "ml_engineer")

@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../app'
-import { errMsg, fmt, get, patch, post, upload, when } from '../api'
-import { Badge, Card, Empty, Modal, NoProject, Progress, usePoll, downloadUrl } from '../components/ui'
+import { del, errMsg, fmt, get, patch, post, upload, when } from '../api'
+import { Badge, Card, Confirm, Empty, Modal, NoProject, Progress, usePoll, downloadUrl } from '../components/ui'
 
 export default function Models() {
   const { projectId, toast, canEdit, canAdmin, refreshProject } = useApp()
   const { data, reload } = usePoll(() => (projectId ? get(`/projects/${projectId}/models`) : Promise.resolve([])), [projectId], 4000)
   const [uploading, setUploading] = useState(false)
   const [detail, setDetail] = useState<any>(null)
+  const [delV, setDelV] = useState<any>(null)
+  const [delM, setDelM] = useState<any>(null)
 
   if (!projectId) return <NoProject />
   const act = async (fn: () => Promise<any>, ok: string) => {
@@ -26,7 +28,7 @@ export default function Models() {
       </div>
       {(data || []).length === 0 && <Empty>No models yet. Upload a checkpoint, or scan the configured models directory.</Empty>}
       {(data || []).map((m: any) => (
-        <Card key={m.id} title={<>{m.name} <span className="muted small">{m.versions.length} version(s)</span></>} className="" actions={canEdit && <button className="btn sm" onClick={() => setUploading(m.name as any)}>+ New version</button>}>
+        <Card key={m.id} title={<>{m.name} <span className="muted small">{m.versions.length} version(s)</span></>} className="" actions={canEdit && <><button className="btn sm" onClick={() => setUploading(m.name as any)}>+ New version</button><button className="btn sm danger" onClick={() => setDelM(m)}>Delete model</button></>}>
           <div className="tbl-wrap"><table>
             <thead><tr><th>Version</th><th>Status</th><th>Load</th><th>Stage</th><th className="num">Params</th><th className="num">Size</th><th>SHA-256</th><th>Uploaded</th><th>Enabled</th><th /></tr></thead>
             <tbody>
@@ -41,13 +43,17 @@ export default function Models() {
                   <td className="mono" title={v.sha256}>{v.sha256.slice(0, 12)}…</td>
                   <td>{when(v.created_at)}</td>
                   <td><input type="checkbox" disabled={!canEdit} checked={v.enabled} aria-label="enabled" onChange={(e) => act(() => patch(`/model-versions/${v.id}`, { enabled: e.target.checked }), 'Updated')} /></td>
-                  <td><button className="btn sm" onClick={() => setDetail(v)}>Details</button></td>
+                  <td className="row"><button className="btn sm" onClick={() => setDetail(v)}>Details</button>{canEdit && <button className="btn sm danger" onClick={() => setDelV({ ...v, mname: m.name })}>Delete</button>}</td>
                 </tr>
               ))}
             </tbody>
           </table></div>
         </Card>
       ))}
+      {delV && <Confirm danger text={`Delete ${delV.mname} ${delV.version}? You can then upload the correct checkpoint. (Not possible if runs used it - disable or deprecate instead.)`} onNo={() => setDelV(null)}
+        onYes={() => { act(() => del(`/model-versions/${delV.id}`), 'Version deleted'); setDelV(null) }} />}
+      {delM && <Confirm danger text={`Delete model "${delM.name}" and all ${delM.versions.length} version(s)? This cannot be undone.`} onNo={() => setDelM(null)}
+        onYes={() => { act(() => del(`/models/${delM.id}`), 'Model deleted'); setDelM(null) }} />}
       {uploading && <UploadModal projectId={projectId} existing={typeof uploading === 'string' ? uploading : ''} models={data || []} onClose={() => setUploading(false)} onDone={() => { setUploading(false); reload() }} />}
       {detail && <VersionDetail v={detail} canAdmin={canAdmin} canEdit={canEdit} onClose={() => { setDetail(null); reload() }} act={act} />}
     </>
