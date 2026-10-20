@@ -92,7 +92,9 @@ export default function Projects() {
               <div><select disabled={!canAdmin} value={project.config.ranking_metric} onChange={(e) => setRank(e.target.value)}>
                 {['map50_95', 'map50', 'precision', 'recall', 'f1'].map((m) => <option key={m}>{m}</option>)}</select></div>
               <div>Default protocol</div>
-              <div className="mono">{JSON.stringify(project.config.evaluation)}{Object.keys(project.config.evaluation || {}).length === 0 && 'built-in defaults (configs/evaluation.yaml)'} â€” edit in Settings</div>
+              <div>{Object.keys(project.config.evaluation || {}).length === 0
+                ? <span className="muted">Built-in defaults (image size 640, operating confidence 0.25, NMS IoU 0.7) — change in Settings</span>
+                : <span className="mono">{Object.entries(project.config.evaluation).map(([k, v]) => `${k}=${v}`).join(' · ')}</span>}</div>
               <div>Auto-evaluate new models</div><div>{project.config.auto_evaluate_new_models ? 'enabled' : 'disabled'}</div>
               <div>Retention</div><div>{project.config.retention_days ? `${project.config.retention_days} days` : 'keep forever'}</div>
             </div>
