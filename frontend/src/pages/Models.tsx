@@ -33,7 +33,7 @@ export default function Models() {
               {m.versions.map((v: any) => (
                 <tr key={v.id}>
                   <td><b>{v.version}</b> <span className="muted small">{v.architecture || ''}</span></td>
-                  <td><Badge status={v.status} /></td>
+                  <td><Badge status={v.status} />{canAdmin && v.status === 'pending' && <button className="btn sm primary" style={{ marginLeft: 6 }} onClick={() => act(() => patch(`/model-versions/${v.id}`, { status: 'approved' }), 'Approved')}>Approve</button>}</td>
                   <td><Badge status={v.load_status} />{v.load_error && <div className="small" style={{ color: 'var(--err)' }}>{v.load_error.slice(0, 60)}</div>}</td>
                   <td>{v.stage ? <Badge status={v.stage} /> : <span className="na">—</span>}</td>
                   <td className="num">{v.num_params ? (v.num_params / 1e6).toFixed(2) + ' M' : '—'}</td>
