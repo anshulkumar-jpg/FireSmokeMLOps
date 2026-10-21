@@ -8,6 +8,7 @@ export default function Models() {
   const { projectId, toast, canEdit, canAdmin, refreshProject } = useApp()
   const { data, reload } = usePoll(() => (projectId ? get(`/projects/${projectId}/models`) : Promise.resolve([])), [projectId], 4000)
   const [uploading, setUploading] = useState(false)
+  const [bulk, setBulk] = useState(false)
   const [detail, setDetail] = useState<any>(null)
   const [delV, setDelV] = useState<any>(null)
   const [delM, setDelM] = useState<any>(null)
@@ -23,6 +24,7 @@ export default function Models() {
         {canEdit && <div className="row">
           <button className="btn" onClick={() => act(async () => { const r = await post(`/projects/${projectId}/models/scan`); toast(`Registered ${r.registered.length}, skipped ${r.skipped.length}, errors ${r.errors.length}`) }, 'Scan complete')}>Scan models directory</button>
           <button className="btn" onClick={() => act(async () => { const r = await post(`/projects/${projectId}/models/import-config`, {}); toast(`Imported ${r.registered.length} from configs/models.yaml`) }, 'Import complete')}>Import models.yaml</button>
+          <button className="btn" onClick={() => setBulk(true)}>Upload multiple models</button>
           <button className="btn primary" onClick={() => setUploading(true)}>Upload .pt checkpoint</button>
         </div>}
       </div>
@@ -54,6 +56,7 @@ export default function Models() {
         onYes={() => { act(() => del(`/model-versions/${delV.id}`), 'Version deleted'); setDelV(null) }} />}
       {delM && <Confirm danger text={`Delete model "${delM.name}" and all ${delM.versions.length} version(s)? This cannot be undone.`} onNo={() => setDelM(null)}
         onYes={() => { act(() => del(`/models/${delM.id}`), 'Model deleted'); setDelM(null) }} />}
+      {bulk && <BulkUploadModal projectId={projectId} models={data || []} onClose={() => { setBulk(false); reload() }} />}
       {uploading && <UploadModal projectId={projectId} existing={typeof uploading === 'string' ? uploading : ''} models={data || []} onClose={() => setUploading(false)} onDone={() => { setUploading(false); reload() }} />}
       {detail && <VersionDetail v={detail} canAdmin={canAdmin} canEdit={canEdit} onClose={() => { setDetail(null); reload() }} act={act} />}
     </>
@@ -77,12 +80,13 @@ function UploadModal({ projectId, existing, models, onClose, onDone }: any) {
     setBusy(true)
     try {
       let m = models.find((x: any) => x.name === name)
+      const isNew = !m
       if (!m) m = await post(`/projects/${projectId}/models`, { name })
       const f = new FormData()
       f.append('file', file); f.append('version', version); f.append('architecture', arch); f.append('imgsz', imgsz)
       if (rev) f.append('source_revision', rev)
       if (train) f.append('training_dataset', train)
-      await upload(`/models/${m.id}/versions`, f, setPct)
+      try { await upload(`/models/${m.id}/versions`, f, setPct) } catch (e) { if (isNew) await del(`/models/${m.id}`).catch(() => {}); throw e }
       toast('Checkpoint registered; loading check running…')
       onDone()
     } catch (err) { toast(errMsg(err), 'err') } finally { setBusy(false) }
@@ -146,6 +150,83 @@ function VersionDetail({ v, onClose, act, canAdmin, canEdit }: any) {
       <h3 style={{ marginTop: 14 }}>Run history</h3>
       <div className="tbl-wrap"><table><thead><tr><th>Run</th><th>Dataset</th><th>Status</th><th className="num">mAP50–95</th><th className="num">Recall</th><th>Finished</th></tr></thead>
         <tbody>{(runs.data || []).map((r: any) => <tr key={r.id}><td><Link to={`/runs/${r.id}`} onClick={onClose}>#{r.experiment_number}</Link></td><td>{r.dataset_name} {r.dataset_version}</td><td><Badge status={r.status} /></td><td className="num">{fmt(r.summary?.map50_95)}</td><td className="num">{fmt(r.summary?.recall_fixed)}</td><td>{when(r.finished_at)}</td></tr>)}</tbody></table></div>
+    </Modal>
+  )
+}
+
+const safeName = (f: string) => f.replace(/\.pt$/i, '').replace(/[^A-Za-z0-9_.-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 64) || 'model'
+
+function BulkUploadModal({ projectId, models, onClose }: any) {
+  const { toast } = useApp()
+  const [rows, setRows] = useState<any[]>([])
+  const [busy, setBusy] = useState(false)
+  const [over, setOver] = useState(false)
+  const nextVersion = (name: string, taken: Set<string>) => {
+    const existing = new Set<string>((models.find((m: any) => m.name === name)?.versions || []).map((v: any) => v.version))
+    let i = 1
+    while (existing.has(`v${i}`) || taken.has(`${name}|v${i}`)) i++
+    return `v${i}`
+  }
+  const addFiles = (list: FileList | File[]) => {
+    const next = [...rows]
+    const taken = new Set(next.map((r) => `${r.name}|${r.version}`))
+    for (const f of Array.from(list)) {
+      if (!f.name.toLowerCase().endsWith('.pt')) { toast(`${f.name}: only .pt files`, 'err'); continue }
+      const name = safeName(f.name)
+      const version = nextVersion(name, taken)
+      taken.add(`${name}|${version}`)
+      next.push({ id: Math.random().toString(36).slice(2), file: f, name, version, state: 'ready', pct: 0, msg: '' })
+    }
+    setRows(next)
+  }
+  const upd = (id: string, patch: any) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const start = async () => {
+    setBusy(true)
+    let cache = [...models]
+    for (const r of rows) {
+      if (r.state === 'done') continue
+      upd(r.id, { state: 'uploading', pct: 0, msg: '' })
+      let created: any = null
+      try {
+        let m = cache.find((x: any) => x.name === r.name)
+        if (!m) { m = await post(`/projects/${projectId}/models`, { name: r.name }); cache.push(m); created = m }
+        const f = new FormData()
+        f.append('file', r.file); f.append('version', r.version); f.append('imgsz', '640')
+        await upload(`/models/${m.id}/versions`, f, (p) => upd(r.id, { pct: p }))
+        upd(r.id, { state: 'done', pct: 100 })
+      } catch (e) {
+        if (created) { await del(`/models/${created.id}`).catch(() => {}); cache = cache.filter((x: any) => x.id !== created.id) }   // no empty leftovers
+        upd(r.id, { state: 'failed', msg: errMsg(e) })
+      }
+    }
+    setBusy(false)
+    toast('Bulk upload finished')
+  }
+  const pending = rows.filter((r) => r.state !== 'done').length
+  return (
+    <Modal title="Upload multiple models" onClose={onClose} wide>
+      <div className={`dz ${over ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files) }}>
+        Drop several .pt files here or <input type="file" accept=".pt" multiple onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = '' }} />
+      </div>
+      {rows.length > 0 && (
+        <div className="tbl-wrap" style={{ marginTop: 12 }}><table>
+          <thead><tr><th>File</th><th>Model name</th><th>Version</th><th className="num">Size</th><th>Status</th><th /></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.id}>
+              <td className="mono">{r.file.name}</td>
+              <td><input value={r.name} disabled={busy || r.state === 'done'} onChange={(e) => upd(r.id, { name: e.target.value })} aria-label="model name" /></td>
+              <td><input style={{ width: 80 }} value={r.version} disabled={busy || r.state === 'done'} onChange={(e) => upd(r.id, { version: e.target.value })} aria-label="version" /></td>
+              <td className="num">{(r.file.size / 1e6).toFixed(1)} MB</td>
+              <td style={{ minWidth: 150 }}>{r.state === 'uploading' ? <Progress value={r.pct} label={`${r.pct}%`} /> : <Badge status={r.state === 'ready' ? 'pending' : r.state === 'done' ? 'completed' : 'failed'} />}{r.msg && <div className="small" style={{ color: 'var(--err)' }}>{r.msg}</div>}</td>
+              <td>{!busy && r.state !== 'done' && <button className="btn sm" onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>Remove</button>}</td>
+            </tr>))}</tbody></table></div>
+      )}
+      <div className="muted small" style={{ marginTop: 8 }}>Each file becomes its own model (name from the file name — edit if needed). Files are uploaded one after another; failures can be fixed and retried without re-adding the rest.</div>
+      <div className="row end" style={{ marginTop: 12 }}>
+        <button className="btn" onClick={onClose}>{busy ? 'Close' : 'Done'}</button>
+        <button className="btn primary" disabled={busy || pending === 0} onClick={start}>{busy ? 'Uploading…' : `Upload ${pending} model${pending === 1 ? '' : 's'}`}</button>
+      </div>
     </Modal>
   )
 }
