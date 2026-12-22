@@ -99,6 +99,26 @@ export default function Comparisons() {
   })
   const curveOpt = (kind: 'pr' | 'f1') => ({ tooltip: { trigger: 'axis' }, legend: { top: 0, type: 'scroll' }, grid: { left: 46, right: 14, top: 36, bottom: 40 },
     xAxis: { type: 'value', min: 0, max: 1, name: kind === 'pr' ? 'Recall' : 'Confidence', nameLocation: 'middle', nameGap: 26 }, yAxis: { type: 'value', min: 0, max: 1.02, name: kind === 'pr' ? 'Precision' : 'F1' }, series: curveSeries(kind) })
+  const classNames = (() => {
+    const names = new Set<string>()
+    ;(curves.data || []).forEach((c: any) => c.run_id && Object.keys(data?.per_class?.[c.run_id] || {}).forEach((x) => names.add(x)))
+    return [...names].slice(0, 30)
+  })()
+  // grouped bars: one metric, every class on the x axis, one bar per experiment (which model detects which class best)
+  const classMetricOpt = (key: string) => ({ tooltip: { trigger: 'axis' }, legend: { top: 0, type: 'scroll' }, grid: { left: 46, right: 12, top: 36, bottom: 80 },
+    xAxis: { type: 'category', data: classNames, axisLabel: { rotate: 35 } }, yAxis: { type: 'value', min: 0, max: 1 },
+    series: (curves.data || []).map((c: any, i: number) => ({ name: c.label, type: 'bar', itemStyle: { color: color(i) }, label: { show: true, position: 'top', fontSize: 9, formatter: (p: any) => (p.value == null ? '' : Number(p.value).toFixed(2)) },
+      data: classNames.map((nme) => data?.per_class?.[c.run_id]?.[nme]?.[key] ?? null) })) })
+  // class-wise curves of ONE experiment: each line is a class
+  const classCurveOpt = (c: any, kind: 'pr' | 'f1') => {
+    const cv = c.curves
+    if (!cv) return null
+    const x = kind === 'pr' ? cv.precision_recall.recall : cv.px
+    const ys = kind === 'pr' ? cv.precision_recall.precision : cv.f1
+    return { tooltip: { trigger: 'axis' }, legend: { top: 0, type: 'scroll' }, grid: { left: 46, right: 14, top: 40, bottom: 40 },
+      xAxis: { type: 'value', min: 0, max: 1, name: kind === 'pr' ? 'Recall' : 'Confidence', nameLocation: 'middle', nameGap: 26 }, yAxis: { type: 'value', min: 0, max: 1.02, name: kind === 'pr' ? 'Precision' : 'F1' },
+      series: (cv.classes || []).map((cl: any, k: number) => { const nme = cl?.name ?? cl; return ({ name: kind === 'pr' ? `${nme} (AP50 ${(cv.precision_recall.ap50?.[k] ?? 0).toFixed(2)})` : String(nme), type: 'line', showSymbol: false, itemStyle: { color: color(k) }, data: x.map((xv: number, j: number) => [xv, ys[k][j]]) }) }) }
+  }
   const classAp = (() => {
     const names = new Set<string>()
     ;(curves.data || []).forEach((c: any) => c.run_id && Object.keys(data?.per_class?.[c.run_id] || {}).forEach((x) => names.add(x)))
@@ -188,7 +208,21 @@ export default function Comparisons() {
               )}
               {tab === 'curves' && <div className="grid g2"><Card title="Precision–recall (mean over classes)"><Chart option={curveOpt('pr')} height={320} /></Card><Card title="F1–confidence (mean over classes)"><Chart option={curveOpt('f1')} height={320} /></Card></div>}
               {tab === 'confusion' && <div className="grid g2">{(curves.data || []).map((c: any) => c.confusion ? <Card key={c.experiment_id} title={c.label}><ConfusionHeat cm={c.confusion} /></Card> : <Card key={c.experiment_id} title={c.label}><Empty>No confusion matrix.</Empty></Card>)}</div>}
-              {tab === 'perclass' && <Card title="Per-class AP50–95"><Chart option={classAp} height={340} /></Card>}
+              {tab === 'perclass' && (
+                <>
+                  <Card title="Per-class AP50–95"><Chart option={classAp} height={340} /></Card>
+                  <div className="grid g2">
+                    <Card title="Per-class recall (fixed operating point) — how many objects of each class are found"><Chart option={classMetricOpt('recall_fixed')} height={340} /></Card>
+                    <Card title="Per-class precision (fixed operating point) — how many detections are correct"><Chart option={classMetricOpt('precision_fixed')} height={340} /></Card>
+                  </div>
+                  <Card title="Per-class F1 (fixed operating point)"><Chart option={classMetricOpt('f1_fixed')} height={340} /></Card>
+                  {(curves.data || []).map((c: any) => { const pr = classCurveOpt(c, 'pr'); const f1 = classCurveOpt(c, 'f1'); return pr && f1 ? (
+                    <div className="grid g2" key={c.experiment_id}>
+                      <Card title={`${c.label} — class-wise precision–recall`}><Chart option={pr} height={340} /></Card>
+                      <Card title={`${c.label} — class-wise F1–confidence`}><Chart option={f1} height={340} /></Card>
+                    </div>) : null })}
+                </>
+              )}
               {tab === 'errors' && <Card title="False negatives (solid) and false positives (light) at the fixed operating point"><Chart option={errOpt} height={340} /></Card>}
               {tab === 'tradeoff' && <Card title="Accuracy vs inference speed (aggregate over common datasets)"><Chart option={tradeOpt} height={340} /></Card>}
             </>
